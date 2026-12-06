@@ -32,6 +32,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Set up Deno (JS runtime for YouTube challenges)
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
       - name: Install yt-dlp and ffmpeg
         run: |
           sudo apt-get update
@@ -57,16 +62,19 @@ jobs:
           QUALITY: ${{ inputs.quality }}
         run: |
           mkdir -p downloads
-          COOKIE_ARGS=()
-          [ -f cookies.txt ] && COOKIE_ARGS=(--cookies cookies.txt)
+          COMMON_ARGS=(--js-runtimes deno --remote-components ejs:github)
+          [ -f cookies.txt ] && COMMON_ARGS+=(--cookies cookies.txt)
+
+          deno --version
+          yt-dlp --version
 
           if [ "$MODE" = "audio" ]; then
-            yt-dlp "${COOKIE_ARGS[@]}" \
+            yt-dlp "${COMMON_ARGS[@]}" \
               -x --audio-format mp3 --audio-quality 0 \
               -o "downloads/%(title).150B [%(id)s].%(ext)s" \
               "$VIDEO_URL"
           else
-            yt-dlp "${COOKIE_ARGS[@]}" \
+            yt-dlp "${COMMON_ARGS[@]}" \
               -f "bv*[height<=${QUALITY}]+ba/b[height<=${QUALITY}]" \
               --merge-output-format mp4 \
               -o "downloads/%(title).150B [%(id)s].%(ext)s" \
