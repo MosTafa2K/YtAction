@@ -1,0 +1,84 @@
+name: Download YouTube Video
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "لینک ویدیو یا پلی‌لیست یوتیوب"
+        required: true
+        type: string
+      mode:
+        description: "نوع خروجی"
+        required: true
+        type: choice
+        default: video
+        options:
+          - video
+          - audio
+      quality:
+        description: "حداکثر کیفیت ویدیو (مثلاً 720، 1080، 2160)"
+        required: false
+        default: "1080"
+        type: string
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install yt-dlp and ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install --upgrade pip
+          pip install --upgrade "yt-dlp[default]"
+
+      - name: Prepare cookies (optional)
+        env:
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          if [ -n "$YT_COOKIES" ]; then
+            printf '%s' "$YT_COOKIES" > cookies.txt
+            echo "Cookies file created."
+          else
+            echo "No cookies secret set; continuing without cookies."
+          fi
+
+      - name: Download
+        env:
+          VIDEO_URL: ${{ inputs.url }}
+          MODE: ${{ inputs.mode }}
+          QUALITY: ${{ inputs.quality }}
+        run: |
+          mkdir -p downloads
+          COOKIE_ARGS=()
+          [ -f cookies.txt ] && COOKIE_ARGS=(--cookies cookies.txt)
+
+          if [ "$MODE" = "audio" ]; then
+            yt-dlp "${COOKIE_ARGS[@]}" \
+              -x --audio-format mp3 --audio-quality 0 \
+              -o "downloads/%(title).150B [%(id)s].%(ext)s" \
+              "$VIDEO_URL"
+          else
+            yt-dlp "${COOKIE_ARGS[@]}" \
+              -f "bv*[height<=${QUALITY}]+ba/b[height<=${QUALITY}]" \
+              --merge-output-format mp4 \
+              -o "downloads/%(title).150B [%(id)s].%(ext)s" \
+              "$VIDEO_URL"
+          fi
+
+          ls -lh downloads
+
+      - name: Upload as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: youtube-download
+          path: downloads/*
+          retention-days: 3
+          if-no-files-found: error
